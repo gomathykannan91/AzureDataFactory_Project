@@ -1,0 +1,16 @@
+{
+	"name": "ADF-newone",
+	"properties": {
+		"trustModeClaimForMi": {
+			"value": "Disabled",
+			"editable": true,
+			"isExplicitlySet": false
+		}
+	},
+	"location": "eastus",
+	"identity": {
+		"type": "SystemAssigned",
+		"principalId": "02f62ff4-8f44-4315-bce6-0f15978a58f6",
+		"tenantId": "4467274b-4c33-4f52-9d4e-6b2e13d8450b"
+	}
+}

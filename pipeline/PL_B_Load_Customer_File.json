@@ -1,0 +1,719 @@
+{
+	"name": "PL_B_Load_Customer_File",
+	"properties": {
+		"activities": [
+			{
+				"name": "VAL_Reference_file",
+				"type": "Validation",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "DS_ADLS_CSV",
+						"type": "DatasetReference",
+						"parameters": {
+							"p_container": "reference",
+							"p_folder": {
+								"value": "@string('')",
+								"type": "Expression"
+							},
+							"p_file": "region_ref.csv"
+						}
+					},
+					"timeout": "0.00:10:00",
+					"sleep": 30,
+					"minimumSize": 1
+				}
+			},
+			{
+				"name": "UNTIL_RefFile",
+				"type": "Until",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
+				"dependsOn": [],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@activity('GM_RefExists').output.exists",
+						"type": "Expression"
+					},
+					"activities": [
+						{
+							"name": "GM_RefExists",
+							"type": "GetMetadata",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataset": {
+									"referenceName": "DS_ADLS_CSV",
+									"type": "DatasetReference",
+									"parameters": {
+										"p_container": "reference",
+										"p_folder": {
+											"value": "@string('')",
+											"type": "Expression"
+										},
+										"p_file": "region_ref.csv"
+									}
+								},
+								"fieldList": [
+									"exists"
+								],
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "DelimitedTextReadSettings"
+								}
+							}
+						},
+						{
+							"name": "WAIT_30s",
+							"type": "Wait",
+							"dependsOn": [
+								{
+									"activity": "GM_RefExists",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"userProperties": [],
+							"typeProperties": {
+								"waitTimeInSeconds": 30
+							}
+						}
+					],
+					"timeout": "0.00:10:00"
+				}
+			},
+			{
+				"name": "GM_IncomingFile",
+				"type": "GetMetadata",
+				"dependsOn": [
+					{
+						"activity": "VAL_Reference_file",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "DS_ADLS_CSV",
+						"type": "DatasetReference",
+						"parameters": {
+							"p_container": "landing",
+							"p_folder": {
+								"value": "@string('')",
+								"type": "Expression"
+							},
+							"p_file": "@pipeline().parameters.p_file_name"
+						}
+					},
+					"fieldList": [
+						"exists",
+						"itemName",
+						"size",
+						"lastModified"
+					],
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"enablePartitionDiscovery": false
+					},
+					"formatSettings": {
+						"type": "DelimitedTextReadSettings"
+					}
+				}
+			},
+			{
+				"name": "SW_SourceSystem",
+				"type": "Switch",
+				"dependsOn": [
+					{
+						"activity": "GM_IncomingFile",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"on": {
+						"value": "@split(pipeline().parameters.p_file_name, '_')[1]",
+						"type": "Expression"
+					},
+					"cases": [
+						{
+							"value": "hq",
+							"activities": [
+								{
+									"name": "SetVar_1",
+									"type": "SetVariable",
+									"dependsOn": [],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "v_source",
+										"value": " HQ_SYSTEM"
+									}
+								}
+							]
+						}
+					],
+					"defaultActivities": [
+						{
+							"name": "SetVar_default",
+							"type": "SetVariable",
+							"dependsOn": [],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "v_source",
+								"value": "REGIONAL"
+							}
+						}
+					]
+				}
+			},
+			{
+				"name": "IF_FileHasData",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "SW_SourceSystem",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@greater(activity('GM_IncomingFile').output.size, 100)",
+						"type": "Expression"
+					},
+					"ifFalseActivities": [
+						{
+							"name": "CP_MoveToQuarantine",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "DelimitedTextSource",
+									"storeSettings": {
+										"type": "AzureBlobFSReadSettings",
+										"recursive": true,
+										"enablePartitionDiscovery": false
+									},
+									"formatSettings": {
+										"type": "DelimitedTextReadSettings"
+									}
+								},
+								"sink": {
+									"type": "DelimitedTextSink",
+									"storeSettings": {
+										"type": "AzureBlobFSWriteSettings"
+									},
+									"formatSettings": {
+										"type": "DelimitedTextWriteSettings",
+										"quoteAllText": true,
+										"fileExtension": ".txt"
+									}
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "DS_ADLS_CSV",
+									"type": "DatasetReference",
+									"parameters": {
+										"p_container": "landing",
+										"p_folder": {
+											"value": "@string('')",
+											"type": "Expression"
+										},
+										"p_file": "@pipeline().parameters.p_file_name"
+									}
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DS_ADLS_CSV",
+									"type": "DatasetReference",
+									"parameters": {
+										"p_container": "quarantine",
+										"p_folder": {
+											"value": "@string('')",
+											"type": "Expression"
+										},
+										"p_file": "@pipeline().parameters.p_file_name"
+									}
+								}
+							]
+						},
+						{
+							"name": "DEL_EmptyFile",
+							"type": "Delete",
+							"dependsOn": [
+								{
+									"activity": "CP_MoveToQuarantine",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataset": {
+									"referenceName": "DS_ADLS_CSV",
+									"type": "DatasetReference",
+									"parameters": {
+										"p_container": "landing",
+										"p_folder": {
+											"value": "@string('')",
+											"type": "Expression"
+										},
+										"p_file": "@pipeline().parameters.p_file_name"
+									}
+								},
+								"enableLogging": false,
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								}
+							}
+						},
+						{
+							"name": "SCR_AuditEmpty",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "DEL_EmptyFile",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "LS_AzureSQL",
+								"type": "LinkedServiceReference"
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": "EXEC dbo.usp_log_run '@{pipeline().RunId}', '@{pipeline().Pipeline}', '@{pipeline().parameters.p_file_name}', 'EMPTY', 0"
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						}
+					],
+					"ifTrueActivities": [
+						{
+							"name": "CP_RegionRef_to_SQL",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "DelimitedTextSource",
+									"storeSettings": {
+										"type": "AzureBlobFSReadSettings",
+										"recursive": true,
+										"enablePartitionDiscovery": false
+									},
+									"formatSettings": {
+										"type": "DelimitedTextReadSettings"
+									}
+								},
+								"sink": {
+									"type": "AzureSqlSink",
+									"preCopyScript": "TRUNCATE TABLE dbo.ref_region",
+									"writeBehavior": "insert",
+									"sqlWriterUseTableLock": false,
+									"disableMetricsCollection": false
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "DS_ADLS_CSV",
+									"type": "DatasetReference",
+									"parameters": {
+										"p_container": "reference",
+										"p_folder": {
+											"value": "@string('')",
+											"type": "Expression"
+										},
+										"p_file": "region_ref.csv"
+									}
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DS_SQL_Generic",
+									"type": "DatasetReference",
+									"parameters": {
+										"p_schema": "dbo",
+										"p_table": "ref_region"
+									}
+								}
+							]
+						},
+						{
+							"name": "CP_File_to_Staging",
+							"type": "Copy",
+							"dependsOn": [
+								{
+									"activity": "CP_RegionRef_to_SQL",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "DelimitedTextSource",
+									"storeSettings": {
+										"type": "AzureBlobFSReadSettings",
+										"recursive": true,
+										"enablePartitionDiscovery": false
+									},
+									"formatSettings": {
+										"type": "DelimitedTextReadSettings"
+									}
+								},
+								"sink": {
+									"type": "AzureSqlSink",
+									"preCopyScript": "TRUNCATE TABLE dbo.stg_customer",
+									"writeBehavior": "insert",
+									"sqlWriterUseTableLock": false,
+									"disableMetricsCollection": false
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "DS_ADLS_CSV",
+									"type": "DatasetReference",
+									"parameters": {
+										"p_container": "landing",
+										"p_folder": {
+											"value": "@string('')",
+											"type": "Expression"
+										},
+										"p_file": "@pipeline().parameters.p_file_name"
+									}
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DS_SQL_Generic",
+									"type": "DatasetReference",
+									"parameters": {
+										"p_schema": "dbo",
+										"p_table": "stg_customer"
+									}
+								}
+							]
+						},
+						{
+							"name": "SP_LoadCustomers",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "CP_File_to_Staging",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[dbo].[usp_load_customers]",
+								"storedProcedureParameters": {
+									"file_name": {
+										"value": "@pipeline().parameters.p_file_name",
+										"type": "String"
+									},
+									"source_system": {
+										"value": "@variables('v_source')",
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_AzureSQL",
+								"type": "LinkedServiceReference"
+							}
+						},
+						{
+							"name": "CP_ArchiveFile",
+							"type": "Copy",
+							"dependsOn": [
+								{
+									"activity": "SP_LoadCustomers",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "DelimitedTextSource",
+									"storeSettings": {
+										"type": "AzureBlobFSReadSettings",
+										"recursive": true,
+										"enablePartitionDiscovery": false
+									},
+									"formatSettings": {
+										"type": "DelimitedTextReadSettings"
+									}
+								},
+								"sink": {
+									"type": "DelimitedTextSink",
+									"storeSettings": {
+										"type": "AzureBlobFSWriteSettings"
+									},
+									"formatSettings": {
+										"type": "DelimitedTextWriteSettings",
+										"quoteAllText": true,
+										"fileExtension": ".txt"
+									}
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "DS_ADLS_CSV",
+									"type": "DatasetReference",
+									"parameters": {
+										"p_container": "landing",
+										"p_folder": {
+											"value": "@string('')",
+											"type": "Expression"
+										},
+										"p_file": "@pipeline().parameters.p_file_name"
+									}
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DS_ADLS_CSV",
+									"type": "DatasetReference",
+									"parameters": {
+										"p_container": "archive",
+										"p_folder": {
+											"value": "@formatDateTime(utcnow(),'yyyy-MM-dd')",
+											"type": "Expression"
+										},
+										"p_file": "@pipeline().parameters.p_file_name"
+									}
+								}
+							]
+						},
+						{
+							"name": "DEL_LandingFile",
+							"description": "",
+							"type": "Delete",
+							"dependsOn": [
+								{
+									"activity": "CP_ArchiveFile",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"dataset": {
+									"referenceName": "DS_ADLS_CSV",
+									"type": "DatasetReference",
+									"parameters": {
+										"p_container": "landing",
+										"p_folder": {
+											"value": "@string('')",
+											"type": "Expression"
+										},
+										"p_file": " @pipeline().parameters.p_file_name"
+									}
+								},
+								"enableLogging": false,
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
+									"enablePartitionDiscovery": false
+								}
+							}
+						},
+						{
+							"name": "SCR_AuditSuccess",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "DEL_LandingFile",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "LS_AzureSQL",
+								"type": "LinkedServiceReference"
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "NonQuery",
+										"text": "EXEC dbo.usp_log_run '@{pipeline().RunId}', '@{pipeline().Pipeline}', '@{pipeline().parameters.p_file_name}', 'SUCCESS', @{activity('CP_File_to_Staging').output.rowsCopied}"
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						}
+					]
+				}
+			}
+		],
+		"parameters": {
+			"p_folder_path": {
+				"type": "string"
+			},
+			"p_file_name": {
+				"type": "string",
+				"defaultValue": "customers_north_20261103.csv"
+			}
+		},
+		"variables": {
+			"v_source": {
+				"type": "String"
+			}
+		},
+		"annotations": []
+	}
+}

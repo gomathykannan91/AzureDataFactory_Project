@@ -698,6 +698,93 @@
 						}
 					]
 				}
+			},
+			{
+				"name": "WEB_GetWebhookSecret",
+				"type": "WebActivity",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
+				"dependsOn": [
+					{
+						"activity": "IF_FileHasData",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": true,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "GET",
+					"url": {
+						"value": "https://kv-retailco-goamthy.vault.azure.net/secrets/alert-webhook-url?api-version=7.4",
+						"type": "Expression"
+					},
+					"authentication": {
+						"type": "MSI",
+						"resource": "https://vault.azure.net"
+					}
+				}
+			},
+			{
+				"name": "WEB_SendAlert",
+				"type": "WebActivity",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
+				"dependsOn": [
+					{
+						"activity": "WEB_GetWebhookSecret",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json"
+					},
+					"url": {
+						"value": "@activity('WEB_GetWebhookSecret').output.value",
+						"type": "Expression"
+					},
+					"body": {
+						"pipeline": "@{pipeline().Pipeline}",
+						"file": "@{pipeline().parameters.p_file_name}",
+						"error": "@{activity('IF_FileHasData').error.message}"
+					}
+				}
+			},
+			{
+				"name": "Fail_Pipeline",
+				"type": "Fail",
+				"dependsOn": [
+					{
+						"activity": "WEB_SendAlert",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"message": "@concat('Load failed for ', pipeline().parameters.p_file_name)",
+					"errorCode": "LOAD_FAILED"
+				}
 			}
 		],
 		"parameters": {

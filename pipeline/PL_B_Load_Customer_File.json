@@ -68,6 +68,7 @@
 								],
 								"storeSettings": {
 									"type": "AzureBlobFSReadSettings",
+									"recursive": true,
 									"enablePartitionDiscovery": false
 								},
 								"formatSettings": {
@@ -135,6 +136,7 @@
 					],
 					"storeSettings": {
 						"type": "AzureBlobFSReadSettings",
+						"recursive": true,
 						"enablePartitionDiscovery": false
 					},
 					"formatSettings": {
@@ -357,7 +359,10 @@
 								"scripts": [
 									{
 										"type": "NonQuery",
-										"text": "EXEC dbo.usp_log_run '@{pipeline().RunId}', '@{pipeline().Pipeline}', '@{pipeline().parameters.p_file_name}', 'EMPTY', 0"
+										"text": {
+											"value": "EXEC dbo.usp_log_run '@{pipeline().RunId}', '@{pipeline().Pipeline}', '@{pipeline().parameters.p_file_name}', 'EMPTY', 0",
+											"type": "Expression"
+										}
 									}
 								],
 								"scriptBlockExecutionTimeout": "02:00:00"
@@ -527,11 +532,17 @@
 								"storedProcedureName": "[dbo].[usp_load_customers]",
 								"storedProcedureParameters": {
 									"file_name": {
-										"value": "@pipeline().parameters.p_file_name",
+										"value": {
+											"value": "@pipeline().parameters.p_file_name",
+											"type": "Expression"
+										},
 										"type": "String"
 									},
 									"source_system": {
-										"value": "@variables('v_source')",
+										"value": {
+											"value": "@variables('v_source')",
+											"type": "Expression"
+										},
 										"type": "String"
 									}
 								}
@@ -690,7 +701,10 @@
 								"scripts": [
 									{
 										"type": "NonQuery",
-										"text": "EXEC dbo.usp_log_run '@{pipeline().RunId}', '@{pipeline().Pipeline}', '@{pipeline().parameters.p_file_name}', 'SUCCESS', @{activity('CP_File_to_Staging').output.rowsCopied}"
+										"text": {
+											"value": "EXEC dbo.usp_log_run '@{pipeline().RunId}', '@{pipeline().Pipeline}', '@{pipeline().parameters.p_file_name}', 'SUCCESS', @{activity('CP_File_to_Staging').output.rowsCopied}",
+											"type": "Expression"
+										}
 									}
 								],
 								"scriptBlockExecutionTimeout": "02:00:00"
@@ -782,7 +796,10 @@
 				],
 				"userProperties": [],
 				"typeProperties": {
-					"message": "@concat('Load failed for ', pipeline().parameters.p_file_name)",
+					"message": {
+						"value": "@concat('Load failed for ', pipeline().parameters.p_file_name)",
+						"type": "Expression"
+					},
 					"errorCode": "LOAD_FAILED"
 				}
 			}
